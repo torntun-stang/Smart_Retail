@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Smart Space & Energy Optimizer (Hackathon PoC)
 
 > **AI-Powered CCTV Food Court Table Occupancy Detection & Dynamic HVAC Energy Automation**
@@ -197,3 +198,6 @@ npm run dev
    - **1 / 3 Occupied:** 25% HVAC power reduction (Fan 55%, Setpoint 25°C)
    - **2 / 3 Occupied:** 15% HVAC power reduction (Fan 75%, Setpoint 24°C)
    - **3 / 3 Occupied:** 0% reduction (Full capacity, Fan 95%, Setpoint 23°C)
+=======
+# Smart_Retail
+>>>>>>> ba22e882209e71b73cfb130dfdb06e02dc65d3cc
