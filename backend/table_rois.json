@@ -1,0 +1,65 @@
+{
+  "Foreground_Table": {
+    "name": "Foreground Table",
+    "zone": "Zone A - Front Main",
+    "roi": [
+      320,
+      1180,
+      1080,
+      1920
+    ],
+    "description": "Large wooden picnic table in camera foreground"
+  },
+  "Middle_Table": {
+    "name": "Middle Table",
+    "zone": "Zone A - Center Dining",
+    "roi": [
+      140,
+      740,
+      780,
+      1200
+    ],
+    "description": "Center dining table and benches fully covering seated customer"
+  },
+  "Side_Table": {
+    "name": "Side Table",
+    "zone": "Zone A - Right Plaza",
+    "roi": [
+      740,
+      850,
+      1040,
+      1080
+    ],
+    "description": "Plaza table under right storefront arcade"
+  },
+  "Table_1": {
+    "name": "Foreground Table",
+    "zone": "Zone A - Front Main",
+    "roi": [
+      320,
+      1180,
+      1080,
+      1920
+    ]
+  },
+  "Table_2": {
+    "name": "Middle Table",
+    "zone": "Zone A - Center Dining",
+    "roi": [
+      140,
+      740,
+      780,
+      1200
+    ]
+  },
+  "Table_3": {
+    "name": "Side Table",
+    "zone": "Zone A - Right Plaza",
+    "roi": [
+      740,
+      850,
+      1040,
+      1080
+    ]
+  }
+}

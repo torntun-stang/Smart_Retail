@@ -1,0 +1,15 @@
+{
+  "name": "smart-space-energy-optimizer",
+  "version": "1.0.0",
+  "description": "AI-Powered Food Court Table Occupancy Detection and HVAC Energy Optimizer",
+  "scripts": {
+    "dev:backend": "cd backend && python main.py",
+    "dev:frontend": "cd smart-space-poc && npm run dev",
+    "dev": "concurrently -n \"AI_BACKEND,FRONTEND\" -c \"cyan,magenta\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "start": "npm run dev",
+    "generate:video": "cd backend && python generate_demo_video.py"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
