@@ -1,6 +1,22 @@
+# Node
 node_modules/
 dist/
+
+# Python
 __pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Model weights (downloaded automatically) and partial downloads
 *.pt
+*.part
+
+# Local settings
 .env
-.*yolo*
+.env.local
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
