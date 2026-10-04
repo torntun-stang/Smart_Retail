@@ -8,6 +8,9 @@ Endpoints
   WS   /ws           pushes the /api/status payload every 0.5 s
   GET  /video_feed   MJPEG stream with table ROIs and person boxes drawn on it
   GET  /view         standalone HTML page showing the CCTV stream
+  GET  /api/queue    queue length / estimated wait from the queue video (also in /api/status and /ws as "queue")
+  POST /api/queue/source  {"id": "seq27"} switch the queue video
+  GET  /queue_feed   MJPEG stream of the active queue video with the queue zone and people boxes
 """
 
 from __future__ import annotations
@@ -17,12 +20,14 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
 
 from .config import settings
 from .pipeline import OccupancyPipeline
+from .queueing import QueuePipeline, load_queue_config
 from .zones import load_zone_config
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
@@ -38,7 +43,13 @@ async def lifespan(app: FastAPI):
     pipeline = OccupancyPipeline(settings, zone)
     pipeline.start()
     app.state.pipeline = pipeline
+
+    frame_size, queue_videos = load_queue_config(settings.queue_config)
+    queue = QueuePipeline(settings, frame_size, queue_videos)
+    queue.start()
+    app.state.queue = queue
     yield
+    queue.stop()
     pipeline.stop()
 
 
@@ -55,6 +66,18 @@ def _pipeline(request: Request) -> OccupancyPipeline:
     return request.app.state.pipeline
 
 
+def _queue(request: Request) -> QueuePipeline:
+    return request.app.state.queue
+
+
+def _full_status(app: FastAPI) -> dict:
+    return {**app.state.pipeline.status(), "queue": app.state.queue.status()}
+
+
+class QueueSource(BaseModel):
+    id: str
+
+
 @app.get("/", include_in_schema=False)
 def root(request: Request):
     accept = request.headers.get("accept", "")
@@ -63,7 +86,7 @@ def root(request: Request):
     return {
         "service": "SmartSeat AI",
         "status": "online",
-        "endpoints": ["/api/status", "/api/tables", "/api/history", "/ws", "/video_feed", "/view", "/docs"],
+        "endpoints": ["/api/status", "/api/tables", "/api/history", "/api/queue", "/ws", "/video_feed", "/queue_feed", "/view", "/docs"],
     }
 
 
@@ -74,7 +97,7 @@ def cctv_view():
 
 @app.get("/api/status")
 def get_status(request: Request):
-    return _pipeline(request).status()
+    return _full_status(request.app)
 
 
 @app.get("/api/tables")
@@ -87,10 +110,20 @@ def get_history(request: Request):
     return _pipeline(request).history.snapshot()
 
 
-@app.get("/video_feed")
-async def video_feed(request: Request):
-    pipeline = _pipeline(request)
+@app.get("/api/queue")
+def get_queue(request: Request):
+    return _queue(request).status()
 
+
+@app.post("/api/queue/source")
+def set_queue_source(body: QueueSource, request: Request):
+    queue = _queue(request)
+    if not queue.select(body.id):
+        raise HTTPException(status_code=404, detail=f"Unknown queue video: {body.id}")
+    return queue.status()
+
+
+def _mjpeg(pipeline) -> StreamingResponse:
     async def frames():
         last_seq = -1
         while True:
@@ -107,13 +140,22 @@ async def video_feed(request: Request):
     )
 
 
+@app.get("/video_feed")
+async def video_feed(request: Request):
+    return _mjpeg(_pipeline(request))
+
+
+@app.get("/queue_feed")
+async def queue_feed(request: Request):
+    return _mjpeg(_queue(request))
+
+
 @app.websocket("/ws")
 async def websocket_status(websocket: WebSocket):
     await websocket.accept()
-    pipeline: OccupancyPipeline = websocket.app.state.pipeline
     try:
         while True:
-            await websocket.send_json(pipeline.status())
+            await websocket.send_json(_full_status(websocket.app))
             await asyncio.sleep(WS_PUSH_INTERVAL_SEC)
     except WebSocketDisconnect:
         pass

@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => {
   const proxy = {
     '/api': backend,
     '/video_feed': backend,
+    '/queue_feed': backend,
     '/ws': { target: backend.replace(/^http/, 'ws'), ws: true },
   }
 

@@ -13,3 +13,10 @@ export function formatDuration(sec) {
 }
 
 export const formatPct = (value) => `${Math.round(value)}%`
+
+export function formatWait(sec) {
+  if (sec < 60) return `${sec} วินาที`
+  const min = Math.floor(sec / 60)
+  const rest = sec % 60
+  return rest ? `${min} นาที ${rest} วิ` : `${min} นาที`
+}
