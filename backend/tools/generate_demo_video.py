@@ -1,16 +1,23 @@
 """
 Sample CCTV Video Generator for Smart Space & Energy Optimizer PoC
 -------------------------------------------------------------------
-This script creates a 15-second 1280x720 30FPS looping video file named
-'sample_cctv.mp4' simulating CCTV footage of 3 tables in a food court,
+This script creates a 15-second 1280x720 30FPS looping video file at
+data/videos/sample_cctv.mp4 simulating CCTV footage of 3 tables in a food court,
 with people entering, occupying tables, and leaving.
+
+Note: the "people" are drawn shapes, so YOLO will not detect them; the clip is
+only useful for testing playback / streaming.
+
+Usage (from backend/): python tools/generate_demo_video.py
 """
 
 import cv2
 import numpy as np
 import os
 
-def generate_sample_video(output_path="sample_cctv.mp4", duration_sec=15, fps=30):
+DEFAULT_OUTPUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "videos", "sample_cctv.mp4")
+
+def generate_sample_video(output_path=DEFAULT_OUTPUT, duration_sec=15, fps=30):
     print(f"[Video Generator] Generating {duration_sec}s demo CCTV video: {output_path}...")
     w, h = 1280, 720
     fourcc = cv2.VideoWriter_fourcc(*'mp4v')
@@ -18,7 +25,7 @@ def generate_sample_video(output_path="sample_cctv.mp4", duration_sec=15, fps=30
 
     total_frames = duration_sec * fps
 
-    # Table coordinates corresponding to TABLE_ROIS in main.py
+    # Table layout of the synthetic scene (1280x720 pixels)
     tables = [
         {"name": "Table 1", "roi": [100, 150, 420, 520], "center": (260, 335)},
         {"name": "Table 2", "roi": [480, 150, 800, 520], "center": (640, 335)},

@@ -1,0 +1,1 @@
+"""SmartSeat AI backend package."""
