@@ -46,6 +46,10 @@ class Settings:
     # Inputs
     cctv_source: str
     table_config: Path
+    queue_config: Path
+
+    # Queue estimate
+    queue_service_sec: float
 
     # Person detector
     yolo_model: Path
@@ -75,6 +79,8 @@ class Settings:
             port=_env_int("BACKEND_PORT", 8000),
             cctv_source=_env_source("CCTV_SOURCE", "data/videos/Mock_cctv1.MOV"),
             table_config=_env_path("TABLE_CONFIG", "config/table_rois.json"),
+            queue_config=_env_path("QUEUE_CONFIG", "config/queue_zones.json"),
+            queue_service_sec=_env_float("QUEUE_SERVICE_SEC", 30.0),
             yolo_model=_env_path("YOLO_MODEL", "models/yolov8s.pt"),
             yolo_device=os.getenv("YOLO_DEVICE", "auto"),
             yolo_imgsz=_env_int("YOLO_IMGSZ", 480),

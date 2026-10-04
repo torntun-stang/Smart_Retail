@@ -1,0 +1,85 @@
+{
+  "frame_size": [
+    720,
+    480
+  ],
+  "queues": [
+    {
+      "id": "seq10",
+      "label": "คิวหน้าเคาน์เตอร์ (seq10)",
+      "file": "data/videos/queue/seq10.mp4",
+      "roi": [
+        49,
+        102,
+        585,
+        428
+      ]
+    },
+    {
+      "id": "seq25",
+      "label": "คิวร้านกาแฟ 1 (seq25)",
+      "file": "data/videos/queue/seq25.mp4",
+      "roi": [
+        0,
+        89,
+        720,
+        425
+      ]
+    },
+    {
+      "id": "seq26",
+      "label": "คิวร้านกาแฟ 2 (seq26)",
+      "file": "data/videos/queue/seq26.mp4",
+      "roi": [
+        51,
+        95,
+        720,
+        375
+      ]
+    },
+    {
+      "id": "seq27",
+      "label": "คิวกลางแจ้งแถวยาว (seq27)",
+      "file": "data/videos/queue/seq27.mp4",
+      "roi": [
+        73,
+        119,
+        700,
+        334
+      ]
+    },
+    {
+      "id": "seq39",
+      "label": "คิวหน้าร้านค้า (seq39)",
+      "file": "data/videos/queue/seq39.mp4",
+      "roi": [
+        140,
+        124,
+        626,
+        393
+      ]
+    },
+    {
+      "id": "seq40",
+      "label": "คิวริมน้ำ (seq40)",
+      "file": "data/videos/queue/seq40.mp4",
+      "roi": [
+        0,
+        56,
+        720,
+        422
+      ]
+    },
+    {
+      "id": "seq41",
+      "label": "คิวในล็อบบี้ (seq41)",
+      "file": "data/videos/queue/seq41.mp4",
+      "roi": [
+        37,
+        48,
+        720,
+        452
+      ]
+    }
+  ]
+}

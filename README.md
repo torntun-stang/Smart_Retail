@@ -292,7 +292,16 @@ python tools/calibrate_rois.py --gui    # วาดใหม่ด้วยเ�
 หน้าเว็บรับข้อมูลผ่าน WebSocket และสลับไปดึง `/api/status` ทุก 2 วินาทีอัตโนมัติถ้า WebSocket หลุด
 ถ้า backend ดับ ป้ายจะเป็น `OFFLINE` และจะต่อใหม่เองเมื่อ backend กลับมา
 
-> ยังไม่มีการ์ด "คิวรวมหน้าร้าน" ตามภาพดีไซน์ — เว้นไว้สำหรับเฟสถัดไป
+### การ์ด "คิวหน้าร้าน — วิเคราะห์จากวิดีโอ"
+
+อยู่ล่างสุดของหน้า เล่นวิดีโอคิว 7 คลิปใน `backend/data/videos/queue/` (seq10, 25, 26, 27, 39, 40, 41 จาก Collective Activity Dataset)
+กดแท็บ `seqNN` เพื่อสลับคลิป — แสดงจำนวนคนในโซนคิว, เวลารอโดยประมาณ (จำนวนคน × `QUEUE_SERVICE_SEC`),
+ระดับคิว (สั้น ≤3 / ปานกลาง ≤7 / ยาว) และแนวโน้ม 1 นาทีล่าสุด
+
+- นับคนด้วย YOLOv8 เดียวกับระบบโต๊ะ โดยนับเฉพาะคนที่จุดกึ่งกลางกรอบอยู่ในโซนคิวของคลิปนั้น แล้วเฉลี่ยแบบ median 5 ตัวอย่างล่าสุดกันภาพกะพริบ
+- โซนคิวของแต่ละคลิปอยู่ใน `backend/config/queue_zones.json` สร้างจากกล่อง label "queueing" ใน `annotations.txt` ของ dataset:
+  `python tools/build_queue_zones.py --annotations <โฟลเดอร์ ActivityDataset>`
+- API: `GET /api/queue`, `POST /api/queue/source` (`{"id": "seq27"}`), `GET /queue_feed` (MJPEG) — ข้อมูลคิวอยู่ใน `/api/status` และ `/ws` ที่ key `queue` ด้วย
 
 ---
 
@@ -305,6 +314,9 @@ python tools/calibrate_rois.py --gui    # วาดใหม่ด้วยเ�
 | GET | `/api/history` | ความหนาแน่นรายช่วงเวลา |
 | WS | `/ws` | ส่ง payload แบบเดียวกับ `/api/status` ทุก 0.5 วินาที |
 | GET | `/video_feed` | MJPEG stream (ใช้ใน `<img src>` ได้เลย) |
+| GET | `/api/queue` | สถานะคิวจากวิดีโอที่เลือกอยู่ |
+| POST | `/api/queue/source` | สลับวิดีโอคิว `{"id": "seq27"}` |
+| GET | `/queue_feed` | MJPEG ของวิดีโอคิวพร้อมโซนคิวและกรอบคน |
 | GET | `/view` | หน้าดูภาพกล้องอย่างเดียว |
 | GET | `/docs` | Swagger UI |
 

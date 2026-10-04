@@ -1,6 +1,7 @@
 import CameraPanel from './components/CameraPanel.jsx'
 import DensityChart from './components/DensityChart.jsx'
 import LiveBadge from './components/LiveBadge.jsx'
+import QueuePanel from './components/QueuePanel.jsx'
 import SeatMap from './components/SeatMap.jsx'
 import StatCard from './components/StatCard.jsx'
 import { formatPct } from './lib/format.js'
@@ -50,6 +51,8 @@ export default function App() {
         thresholds={status?.thresholds}
         connection={connection}
       />
+
+      <QueuePanel queue={status?.queue} connection={connection} />
     </main>
   )
 }
