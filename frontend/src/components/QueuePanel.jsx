@@ -67,7 +67,7 @@ export default function QueuePanel({ queue, connection }) {
         ))}
       </div>
 
-      <div className="camera-body is-landscape">
+      <div className="camera-body queue-body">
         <div className="video-frame" style={{ aspectRatio: '3 / 2' }}>
           {showVideo ? (
             <img

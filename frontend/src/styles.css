@@ -564,6 +564,22 @@ body {
 }
 
 /* ---------- queue panel ---------- */
+.queue-body {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  margin-top: 0;
+}
+
+.queue-body .video-frame {
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 900px) {
+  .queue-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .queue-tabs {
   display: flex;
   flex-wrap: wrap;
