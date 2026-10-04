@@ -1,7 +1,12 @@
-fastapi>=0.110.0
-uvicorn[standard]>=0.28.0
-ultralytics>=8.1.0
-opencv-python>=4.8.0
-numpy>=1.24.0
-pydantic>=2.0.0
-websockets>=12.0
+# SmartSeat AI backend (Python 3.10 - 3.12)
+# Install: pip install -r requirements.txt
+
+# Web API + WebSocket + MJPEG streaming
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+python-dotenv>=1.0,<2
+
+# Computer vision (ultralytics also installs torch + torchvision)
+ultralytics>=8.3,<9
+opencv-python>=4.9,<5
+numpy>=1.26,<3
