@@ -63,7 +63,6 @@ class Settings:
     dwell_sec: float
     clear_sec: float
     dropout_sec: float
-    min_overlap: float
 
     # Density history (chart)
     history_bucket_sec: int
@@ -93,7 +92,6 @@ class Settings:
             dwell_sec=_env_float("DWELL_SEC", 2.5),
             clear_sec=_env_float("CLEAR_SEC", 2.0),
             dropout_sec=_env_float("DROPOUT_SEC", 0.4),
-            min_overlap=_env_float("MIN_OVERLAP", 0.20),
             history_bucket_sec=_env_int("HISTORY_BUCKET_SEC", 60),
             history_buckets=_env_int("HISTORY_BUCKETS", 12),
             align_interval_sec=_env_float("ALIGN_INTERVAL_SEC", 1.0),

@@ -30,7 +30,7 @@ from .config import Settings
 from .detector import Detection, SharedPersonDetector
 from .history import DensityHistory
 from .hvac import hvac_metrics
-from .occupancy import OCCUPIED, OccupancyTracker, TableState, person_in_roi
+from .occupancy import OCCUPIED, OccupancyTracker, TableState, assign_people
 from .render import annotate_frame
 from .zones import Box, ZoneConfig
 
@@ -52,7 +52,6 @@ class OccupancyPipeline:
         self.zone = zone
         self.detector = detector
         self.source = zone.source
-        self.min_overlap = zone.min_overlap if zone.min_overlap is not None else settings.min_overlap
         self.tracker = OccupancyTracker(
             [t.id for t in zone.tables], settings.dwell_sec, settings.clear_sec, settings.dropout_sec
         )
@@ -122,6 +121,8 @@ class OccupancyPipeline:
 
         total = len(self.zone.tables)
         occupied = sum(1 for t in tables.values() if t.status == OCCUPIED)
+        total_seats = sum(t.seats or 0 for t in self.zone.tables)
+        seats_taken = sum(tables[t.id].seats_taken(t.seats) for t in self.zone.tables)
         return {
             "site": self.zone.to_dict(),
             "summary": {
@@ -129,6 +130,8 @@ class OccupancyPipeline:
                 "occupied_tables": occupied,
                 "empty_tables": total - occupied,
                 "occupancy_pct": round(occupied / total * 100, 1) if total else 0.0,
+                "total_seats": total_seats,
+                "free_seats": total_seats - seats_taken,
                 "persons_detected": persons,
             },
             "tables": [
@@ -138,7 +141,7 @@ class OccupancyPipeline:
                     "label": t.label,
                     "seats": t.seats,
                     "map": t.map,
-                    **tables[t.id].public(),
+                    **tables[t.id].public(t.seats),
                 }
                 for t in self.zone.tables
             ],
@@ -328,11 +331,8 @@ class OccupancyPipeline:
                 log.exception("Zone %s: person detection failed", self.zone.id)
                 detections = []
 
-            present = {
-                tid: any(person_in_roi(d.bbox, roi, self.min_overlap) for d in detections)
-                for tid, roi in rois.items()
-            }
-            tables = self.tracker.update(present, frame_time)
+            people = assign_people([d.bbox for d in detections], rois)
+            tables = self.tracker.update(people, frame_time)
             occupied = sum(1 for t in tables.values() if t.status == OCCUPIED)
             self.history.add(occupied / total * 100 if total else 0.0, frame_time)
 

@@ -42,7 +42,6 @@ class ZoneConfig:
     map_grid: Optional[tuple[int, int]]
     tables: list[Table]
     reference_image: Optional[Path] = None
-    min_overlap: Optional[float] = None
 
     def scaled_rois(self, width: int, height: int) -> dict[str, Box]:
         """ROIs rescaled from the calibration frame to a live frame of `width` x `height`."""
@@ -102,5 +101,4 @@ def load_zone_config(path: Path) -> ZoneConfig:
         map_grid=(int(grid[0]), int(grid[1])) if grid else None,
         tables=tables,
         reference_image=resolve_path(reference) if reference else None,
-        min_overlap=float(data["min_overlap"]) if "min_overlap" in data else None,
     )
