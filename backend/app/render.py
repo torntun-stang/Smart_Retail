@@ -54,22 +54,22 @@ def _tint(frame: np.ndarray, box: Box, color: tuple[int, int, int], alpha: float
     cv2.addWeighted(np.full_like(region, color), alpha, region, 1.0 - alpha, 0, dst=region)
 
 
-def _badge_text(name: str, t: TableState, dwell_sec: float, clear_sec: float) -> str:
-    if t.state == "CONFIRMING":
-        return f"{name}: CONFIRMING {t.dwell_sec:.1f}s / {dwell_sec:.1f}s"
-    if t.state == "CLEARING":
-        return f"{name}: CLEARING {t.clearance_sec:.1f}s / {clear_sec:.1f}s"
-    return f"{name}: {t.state}"
+def _badge_text(name: str, seats: int | None, t: TableState) -> str:
+    """Short label: table name + free seats (e.g. "A03 2/4"); the progress bar shows debounce."""
+    if not seats:
+        return name
+    return f"{name} {seats - t.seats_taken(seats)}/{seats}"
 
 
-def _draw_table(frame, pen: _Pen, name: str, roi: Box, t: TableState, dwell_sec: float, clear_sec: float) -> None:
+def _draw_table(frame, pen: _Pen, name: str, seats: int | None, roi: Box, t: TableState,
+                dwell_sec: float, clear_sec: float) -> None:
     x1, y1, x2, y2 = roi
     border, fill, text_color, alpha = STATE_STYLE.get(t.state, STATE_STYLE["EMPTY"])
 
     _tint(frame, roi, fill, alpha)
     cv2.rectangle(frame, (x1, y1), (x2, y2), border, pen.line)
 
-    text = _badge_text(name, t, dwell_sec, clear_sec)
+    text = _badge_text(name, seats, t)
     (tw, th), _ = cv2.getTextSize(text, FONT, pen.font, pen.text)
     pad = pen.px(5)
     badge_w, badge_h = tw + 2 * pad, th + 2 * pad
@@ -144,7 +144,7 @@ def annotate_frame(
 
     for table in zone.tables:
         state = tables.get(table.id) or TableState()
-        _draw_table(out, pen, table.name, _scale(rois[table.id], s), state, dwell_sec, clear_sec)
+        _draw_table(out, pen, table.name, table.seats, _scale(rois[table.id], s), state, dwell_sec, clear_sec)
 
     for det in detections:
         _draw_person(out, pen, _scale(det.bbox, s), det.conf)

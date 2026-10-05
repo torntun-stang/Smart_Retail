@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { apiUrl } from '../lib/api.js'
-import { STATUS_TEXT, stateHint } from '../lib/tables.js'
+import { seatLevel, seatText, stateHint } from '../lib/tables.js'
 
 function frameSize(resolution) {
   const [w, h] = (resolution ?? '').split('x').map(Number)
@@ -17,7 +17,9 @@ function DebounceBar({ table, thresholds }) {
   return null
 }
 
-export default function CameraPanel({ zone, tables, stream, summary, thresholds, connection }) {
+const TRACKING_TEXT = { on: 'ตามกล้องอยู่', holding: 'ใช้ตำแหน่งล่าสุด', off: 'ปิด (กรอบคงที่)' }
+
+export default function CameraPanel({ zoneId, zone, tables, stream, summary, thresholds, connection }) {
   const online = connection === 'live' || connection === 'polling'
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -53,7 +55,7 @@ export default function CameraPanel({ zone, tables, stream, summary, thresholds,
           {showVideo ? (
             <img
               key={attempt}
-              src={`${apiUrl('/video_feed')}?v=${attempt}`}
+              src={`${apiUrl('/video_feed')}?zone=${encodeURIComponent(zoneId)}&v=${attempt}`}
               alt={`ภาพกล้อง CCTV ${zone} พร้อมกรอบโต๊ะที่ตรวจจับ`}
               onError={() => setFailed(true)}
             />
@@ -70,14 +72,13 @@ export default function CameraPanel({ zone, tables, stream, summary, thresholds,
           <ul className="table-list">
             {tables.map((table) => (
               <li key={table.id} className="table-row">
-                <i className={`swatch ${table.status === 'Empty' ? 'swatch-free' : 'swatch-busy'}`} />
+                <i className={`swatch swatch-${seatLevel(table)}`} />
                 <div className="table-row-main">
                   <div className="table-row-title">
                     <span>{table.label}</span>
-                    <small>{table.name}</small>
                   </div>
                   <div className="table-row-state">
-                    {stateHint(table, thresholds) ?? STATUS_TEXT[table.status]}
+                    {stateHint(table, thresholds) ?? seatText(table)}
                   </div>
                   {thresholds && <DebounceBar table={table} thresholds={thresholds} />}
                 </div>
@@ -90,10 +91,11 @@ export default function CameraPanel({ zone, tables, stream, summary, thresholds,
             <div><dt>ความละเอียด</dt><dd>{stream?.resolution ?? '–'}</dd></div>
             <div><dt>โมเดล</dt><dd>{stream?.detector_ready ? stream.model : 'กำลังโหลด…'}</dd></div>
             <div><dt>อุปกรณ์ประมวลผล</dt><dd>{stream?.device ?? '–'}</dd></div>
+            <div><dt>กรอบโต๊ะขยับตามกล้อง</dt><dd>{TRACKING_TEXT[stream?.roi_tracking] ?? '–'}</dd></div>
           </dl>
 
           <p className="camera-note">
-            กรอบเขียว = ว่าง · เหลือง = กำลังยืนยัน · ส้ม = กำลังจะว่าง · แดง = มีผู้ใช้งาน
+            กรอบเขียว = ว่าง · เหลือง = กำลังยืนยัน · ส้ม = กำลังจะว่าง · แดง = มีผู้ใช้งาน · ตัวเลขบนกรอบ = ที่นั่งว่าง/ทั้งหมด
           </p>
         </aside>
       </div>

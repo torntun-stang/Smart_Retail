@@ -1,12 +1,16 @@
 """
 SmartSeat AI backend - FastAPI server.
 
+Each camera zone (config/zones/*.json) runs its own OccupancyPipeline; all
+pipelines share one person detector.
+
 Endpoints
-  GET  /api/status   full dashboard payload (tables, summary, history, stream info, HVAC)
-  GET  /api/tables   {"<table_id>": "Empty" | "Occupied"}
-  GET  /api/history  occupancy density per time bucket
+  GET  /api/status   full dashboard payload: {"site", "zones": [per-zone tables, summary,
+                     history, stream info, HVAC], "queue", "updated_at"}
+  GET  /api/tables   {"<zone_id>": {"<table_id>": "Empty" | "Occupied"}}
+  GET  /api/history  occupancy density per time bucket, per zone (?zone=A for one zone)
   WS   /ws           pushes the /api/status payload every 0.5 s
-  GET  /video_feed   MJPEG stream with table ROIs and person boxes drawn on it
+  GET  /video_feed   MJPEG stream with table ROIs and person boxes drawn on it (?zone=A, default: first zone)
   GET  /view         standalone HTML page showing the CCTV stream
   GET  /api/queue    queue length / estimated wait from the queue video (also in /api/status and /ws as "queue")
   POST /api/queue/source  {"id": "seq27"} switch the queue video
@@ -26,6 +30,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from .config import settings
+from .detector import SharedPersonDetector
 from .pipeline import OccupancyPipeline
 from .queueing import QueuePipeline, load_queue_config
 from .zones import load_zone_config
@@ -39,18 +44,19 @@ STREAM_POLL_SEC = 1 / 30
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    zone = load_zone_config(settings.table_config)
-    pipeline = OccupancyPipeline(settings, zone)
-    pipeline.start()
-    app.state.pipeline = pipeline
-
-    frame_size, queue_videos = load_queue_config(settings.queue_config)
-    queue = QueuePipeline(settings, frame_size, queue_videos)
-    queue.start()
+    detector = SharedPersonDetector(settings)
+    zones = [load_zone_config(path) for path in settings.zone_configs]
+    if len({z.id for z in zones}) != len(zones):
+        raise ValueError("Zone ids must be unique across ZONE_CONFIGS")
+    pipelines = {z.id: OccupancyPipeline(settings, z, detector) for z in zones}
+    queue = QueuePipeline(settings, load_queue_config(settings.queue_config), detector)
+    for pipeline in (*pipelines.values(), queue):
+        pipeline.start()
+    app.state.zones = pipelines
     app.state.queue = queue
     yield
-    queue.stop()
-    pipeline.stop()
+    for pipeline in (queue, *pipelines.values()):
+        pipeline.stop()
 
 
 app = FastAPI(
@@ -62,8 +68,17 @@ app = FastAPI(
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
-def _pipeline(request: Request) -> OccupancyPipeline:
-    return request.app.state.pipeline
+def _zones(app: FastAPI) -> dict[str, OccupancyPipeline]:
+    return app.state.zones
+
+
+def _pipeline(request: Request, zone: str | None) -> OccupancyPipeline:
+    zones = _zones(request.app)
+    if zone is None:
+        return next(iter(zones.values()))
+    if zone not in zones:
+        raise HTTPException(status_code=404, detail=f"Unknown zone: {zone}")
+    return zones[zone]
 
 
 def _queue(request: Request) -> QueuePipeline:
@@ -71,7 +86,14 @@ def _queue(request: Request) -> QueuePipeline:
 
 
 def _full_status(app: FastAPI) -> dict:
-    return {**app.state.pipeline.status(), "queue": app.state.queue.status()}
+    zones = [p.status() for p in _zones(app).values()]
+    stamps = [z["updated_at"] for z in zones if z["updated_at"]]
+    return {
+        "site": {"name": zones[0]["site"]["name"]},
+        "zones": zones,
+        "queue": app.state.queue.status(),
+        "updated_at": max(stamps) if stamps else None,
+    }
 
 
 class QueueSource(BaseModel):
@@ -102,12 +124,14 @@ def get_status(request: Request):
 
 @app.get("/api/tables")
 def get_tables(request: Request):
-    return _pipeline(request).table_statuses()
+    return {zid: p.table_statuses() for zid, p in _zones(request.app).items()}
 
 
 @app.get("/api/history")
-def get_history(request: Request):
-    return _pipeline(request).history.snapshot()
+def get_history(request: Request, zone: str | None = None):
+    if zone is not None:
+        return _pipeline(request, zone).history.snapshot()
+    return {zid: p.history.snapshot() for zid, p in _zones(request.app).items()}
 
 
 @app.get("/api/queue")
@@ -141,8 +165,8 @@ def _mjpeg(pipeline) -> StreamingResponse:
 
 
 @app.get("/video_feed")
-async def video_feed(request: Request):
-    return _mjpeg(_pipeline(request))
+async def video_feed(request: Request, zone: str | None = None):
+    return _mjpeg(_pipeline(request, zone))
 
 
 @app.get("/queue_feed")

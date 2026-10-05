@@ -1,13 +1,23 @@
 """
 Person detector: YOLOv8 (COCO class 0 "person"), with an OpenCV HOG fallback
 when ultralytics / the model weights are unavailable.
+
+All pipelines (zones + queue) share one SharedPersonDetector: the model is
+loaded once and calls are serialized, which keeps memory flat and stops the
+pipelines from fighting over CPU threads.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import threading
 from dataclasses import dataclass
+
+# Let idle OpenMP worker threads sleep instead of spinning. With several pipeline
+# threads calling torch, spinning workers burned ~2x the CPU for the same
+# throughput. Must be set before torch is imported (it is imported lazily below).
+os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
 
 import cv2
 import numpy as np
@@ -99,3 +109,24 @@ class PersonDetector:
                 bbox = (int(bx / scale), int(by / scale), int((bx + bw) / scale), int((by + bh) / scale))
                 detections.append(Detection(bbox, round(float(weight), 2)))
         return detections
+
+
+class SharedPersonDetector:
+    """Lazily loads one PersonDetector and serializes detect() calls across threads."""
+
+    def __init__(self, settings: Settings):
+        self._settings = settings
+        self._load_lock = threading.Lock()
+        self._run_lock = threading.Lock()
+        self._detector: PersonDetector | None = None
+
+    def load(self) -> PersonDetector:
+        with self._load_lock:
+            if self._detector is None:
+                self._detector = PersonDetector(self._settings)
+            return self._detector
+
+    def detect(self, frame: np.ndarray) -> list[Detection]:
+        detector = self.load()
+        with self._run_lock:
+            return detector.detect(frame)

@@ -1,58 +1,67 @@
-import CameraPanel from './components/CameraPanel.jsx'
-import DensityChart from './components/DensityChart.jsx'
+import { useState } from 'react'
 import LiveBadge from './components/LiveBadge.jsx'
 import QueuePanel from './components/QueuePanel.jsx'
-import SeatMap from './components/SeatMap.jsx'
 import StatCard from './components/StatCard.jsx'
-import { formatPct } from './lib/format.js'
+import ZoneSection from './components/ZoneSection.jsx'
 import { useLiveStatus } from './lib/useLiveStatus.js'
+
+const ZONE_KEY = 'smartseat.zone'
+
+function savedZone() {
+  try {
+    return localStorage.getItem(ZONE_KEY)
+  } catch {
+    return null
+  }
+}
 
 export default function App() {
   const { status, connection } = useLiveStatus()
-  const site = status?.site
-  const summary = status?.summary
-  const tables = status?.tables ?? []
-  const zone = site?.zone ?? 'โซน A'
+  const [activeZone, setActiveZone] = useState(savedZone)
+  const zones = status?.zones ?? []
+  const queue = status?.queue
+  const current = zones.find((z) => z.site.id === activeZone) ?? zones[0]
+
+  const selectZone = (id) => {
+    setActiveZone(id)
+    try {
+      localStorage.setItem(ZONE_KEY, id)
+    } catch {
+      // storage unavailable: selection just isn't remembered
+    }
+  }
 
   return (
     <main className="page">
       <section className="card">
         <header className="card-head">
           <h1 className="card-title">
-            SmartSeat AI · {site?.name ?? 'Smart Retail'} — Zone Occupancy
+            SmartSeat AI · {status?.site?.name ?? 'Smart Retail'} — ภาพรวม
           </h1>
           <LiveBadge connection={connection} updatedAt={status?.updated_at} />
         </header>
 
-        <div className="stats">
-          <StatCard
-            label="โต๊ะว่าง"
-            value={summary ? `${summary.empty_tables} / ${summary.total_tables}` : '– / –'}
-            tone="accent"
-          />
-          <StatCard
-            label="ความหนาแน่นเฉลี่ย"
-            value={summary ? formatPct(summary.occupancy_pct) : '–'}
-            tone="accent"
-          />
+        <div className="stats stats-overview">
+          {zones.map(({ site, summary }) => (
+            <StatCard
+              key={site.id}
+              label={`ที่นั่งว่าง ${site.zone}`}
+              value={`${summary.free_seats} / ${summary.total_seats}`}
+              tone="accent"
+            />
+          ))}
+          <StatCard label="คนในคิวหน้าร้าน" value={queue ? `${queue.length} คน` : '–'} />
         </div>
 
-        <div className="panels">
-          <SeatMap zone={zone} tables={tables} mapGrid={site?.map_grid} thresholds={status?.thresholds} />
-          <DensityChart history={status?.history} />
-        </div>
+        <nav className="zone-nav" aria-label="ไปยังส่วน">
+          <a href="#zones">ที่นั่งแต่ละโซน</a>
+          <a href="#queue">คิวหน้าร้าน</a>
+        </nav>
       </section>
 
-      <CameraPanel
-        zone={zone}
-        tables={tables}
-        stream={status?.stream}
-        summary={summary}
-        thresholds={status?.thresholds}
-        connection={connection}
-      />
+      {current && <ZoneSection zone={current} zones={zones} onSelect={selectZone} connection={connection} />}
 
-      <QueuePanel queue={status?.queue} connection={connection} />
+      <QueuePanel queue={queue} connection={connection} />
     </main>
   )
 }
