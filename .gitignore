@@ -20,3 +20,8 @@ venv/
 .DS_Store
 .vscode/
 .idea/
+
+# Original phone recordings (HEVC 1080p 60fps, up to ~115 MB, over GitHub's 100 MB limit).
+# The app plays the *_720p.mp4 copies made by backend/tools/prepare_videos.py.
+backend/data/videos/zone/*.MOV
+backend/data/videos/queue/*.MOV
