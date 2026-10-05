@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { apiUrl } from '../lib/api.js'
-import { STATUS_TEXT, stateHint } from '../lib/tables.js'
+import { seatLevel, seatText, stateHint } from '../lib/tables.js'
 
 function frameSize(resolution) {
   const [w, h] = (resolution ?? '').split('x').map(Number)
@@ -72,14 +72,13 @@ export default function CameraPanel({ zoneId, zone, tables, stream, summary, thr
           <ul className="table-list">
             {tables.map((table) => (
               <li key={table.id} className="table-row">
-                <i className={`swatch ${table.status === 'Empty' ? 'swatch-free' : 'swatch-busy'}`} />
+                <i className={`swatch swatch-${seatLevel(table)}`} />
                 <div className="table-row-main">
                   <div className="table-row-title">
                     <span>{table.label}</span>
-                    <small>{table.name}</small>
                   </div>
                   <div className="table-row-state">
-                    {stateHint(table, thresholds) ?? STATUS_TEXT[table.status]}
+                    {stateHint(table, thresholds) ?? seatText(table)}
                   </div>
                   {thresholds && <DebounceBar table={table} thresholds={thresholds} />}
                 </div>
@@ -96,7 +95,7 @@ export default function CameraPanel({ zoneId, zone, tables, stream, summary, thr
           </dl>
 
           <p className="camera-note">
-            กรอบเขียว = ว่าง · เหลือง = กำลังยืนยัน · ส้ม = กำลังจะว่าง · แดง = มีผู้ใช้งาน
+            กรอบเขียว = ว่าง · เหลือง = กำลังยืนยัน · ส้ม = กำลังจะว่าง · แดง = มีผู้ใช้งาน · ตัวเลขบนกรอบ = ที่นั่งว่าง/ทั้งหมด
           </p>
         </aside>
       </div>

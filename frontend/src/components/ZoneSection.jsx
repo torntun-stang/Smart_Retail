@@ -4,21 +4,37 @@ import SeatMap from './SeatMap.jsx'
 import StatCard from './StatCard.jsx'
 import { formatPct } from '../lib/format.js'
 
-/** One camera zone: summary, seat map, density chart and the live camera. */
-export default function ZoneSection({ zone, connection }) {
+/** The selected camera zone (tabs switch zones): summary, seat map, density chart and live camera. */
+export default function ZoneSection({ zone, zones, onSelect, connection }) {
   const { site, summary, tables, history, stream, thresholds } = zone
 
   return (
     <>
-      <section className="card" id={`zone-${site.id}`}>
+      <section className="card" id="zones">
         <header className="card-head">
-          <h2 className="card-title">{site.zone} — ความหนาแน่นโต๊ะ</h2>
+          <h2 className="card-title">{site.zone} — ที่นั่งและความหนาแน่น</h2>
           {stream?.source && <span className="mono-note">{stream.source}</span>}
         </header>
 
-        <div className="stats">
-          <StatCard label="โต๊ะว่าง" value={`${summary.empty_tables} / ${summary.total_tables}`} tone="accent" />
-          <StatCard label="ความหนาแน่นเฉลี่ย" value={formatPct(summary.occupancy_pct)} tone="accent" />
+        <div className="queue-tabs zone-tabs" role="tablist" aria-label="เลือกโซน">
+          {zones.map(({ site: s, summary: sum }) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={s.id === site.id}
+              className={`queue-tab${s.id === site.id ? ' is-active' : ''}`}
+              onClick={() => onSelect(s.id)}
+            >
+              {s.zone} <span className="tab-note">ว่าง {sum.free_seats} ที่นั่ง</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="stats stats-overview">
+          <StatCard label="โต๊ะว่างทั้งโต๊ะ" value={`${summary.empty_tables} / ${summary.total_tables}`} tone="accent" />
+          <StatCard label="ที่นั่งว่าง" value={`${summary.free_seats} / ${summary.total_seats}`} tone="accent" />
+          <StatCard label="ความหนาแน่นเฉลี่ย" value={formatPct(summary.occupancy_pct)} />
         </div>
 
         <div className="panels">

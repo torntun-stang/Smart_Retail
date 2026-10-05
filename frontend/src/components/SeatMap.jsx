@@ -1,4 +1,4 @@
-import { STATUS_TEXT, stateHint } from '../lib/tables.js'
+import { SEAT_LEVEL_TEXT, seatLevel, seatText, stateHint } from '../lib/tables.js'
 
 function gridLayout(tables, mapGrid) {
   const placed = mapGrid && tables.every((t) => t.map)
@@ -19,6 +19,18 @@ function gridLayout(tables, mapGrid) {
   }
 }
 
+/** One dot per seat: filled = taken, hollow = free. */
+function SeatDots({ table }) {
+  if (!table.seats) return null
+  return (
+    <span className="seat-dots" aria-hidden="true">
+      {Array.from({ length: table.seats }, (_, i) => (
+        <i key={i} className={i < table.seats_taken ? 'is-taken' : undefined} />
+      ))}
+    </span>
+  )
+}
+
 export default function SeatMap({ zone, tables, mapGrid, thresholds }) {
   const { style, place } = gridLayout(tables, mapGrid)
 
@@ -28,31 +40,31 @@ export default function SeatMap({ zone, tables, mapGrid, thresholds }) {
 
       <div className="seat-grid" style={style}>
         {tables.map((table) => {
-          const free = table.status === 'Empty'
+          const level = seatLevel(table)
           const hint = stateHint(table, thresholds)
           return (
             <div
               key={table.id}
-              className={`seat${free ? ' is-free' : ''}`}
+              className={`seat is-${level}`}
               style={table.map ? place(table.map) : undefined}
-              aria-label={`${table.label}: ${STATUS_TEXT[table.status]}`}
+              aria-label={`โต๊ะ ${table.label}: ${seatText(table)}`}
+              title={hint ?? undefined}
             >
               <div className="seat-head">
                 <span className="seat-label">{table.label}</span>
-                <span className="seat-name">{table.name}</span>
+                {table.seats && <span className="seat-count">{table.free_seats}/{table.seats}</span>}
               </div>
-              <div className="seat-foot">
-                <span className="seat-status">{STATUS_TEXT[table.status]}</span>
-                <span className="seat-meta">{hint ?? (table.seats ? `${table.seats} ที่นั่ง` : '')}</span>
-              </div>
+              <SeatDots table={table} />
             </div>
           )
         })}
       </div>
 
       <div className="legend">
-        <span><i className="swatch swatch-free" />ว่าง</span>
-        <span><i className="swatch swatch-busy" />มีผู้ใช้งาน</span>
+        {['free', 'partial', 'full'].map((level) => (
+          <span key={level}><i className={`swatch swatch-${level}`} />{SEAT_LEVEL_TEXT[level]}</span>
+        ))}
+        <span><i className="seat-dot-legend" />= ที่นั่งว่าง</span>
       </div>
     </section>
   )

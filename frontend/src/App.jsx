@@ -1,13 +1,35 @@
+import { useState } from 'react'
 import LiveBadge from './components/LiveBadge.jsx'
 import QueuePanel from './components/QueuePanel.jsx'
 import StatCard from './components/StatCard.jsx'
 import ZoneSection from './components/ZoneSection.jsx'
 import { useLiveStatus } from './lib/useLiveStatus.js'
 
+const ZONE_KEY = 'smartseat.zone'
+
+function savedZone() {
+  try {
+    return localStorage.getItem(ZONE_KEY)
+  } catch {
+    return null
+  }
+}
+
 export default function App() {
   const { status, connection } = useLiveStatus()
+  const [activeZone, setActiveZone] = useState(savedZone)
   const zones = status?.zones ?? []
   const queue = status?.queue
+  const current = zones.find((z) => z.site.id === activeZone) ?? zones[0]
+
+  const selectZone = (id) => {
+    setActiveZone(id)
+    try {
+      localStorage.setItem(ZONE_KEY, id)
+    } catch {
+      // storage unavailable: selection just isn't remembered
+    }
+  }
 
   return (
     <main className="page">
@@ -23,27 +45,21 @@ export default function App() {
           {zones.map(({ site, summary }) => (
             <StatCard
               key={site.id}
-              label={`โต๊ะว่าง ${site.zone}`}
-              value={`${summary.empty_tables} / ${summary.total_tables}`}
+              label={`ที่นั่งว่าง ${site.zone}`}
+              value={`${summary.free_seats} / ${summary.total_seats}`}
               tone="accent"
             />
           ))}
           <StatCard label="คนในคิวหน้าร้าน" value={queue ? `${queue.length} คน` : '–'} />
         </div>
 
-        {zones.length > 0 && (
-          <nav className="zone-nav" aria-label="ไปยังส่วน">
-            {zones.map(({ site }) => (
-              <a key={site.id} href={`#zone-${site.id}`}>{site.zone}</a>
-            ))}
-            <a href="#queue">คิวหน้าร้าน</a>
-          </nav>
-        )}
+        <nav className="zone-nav" aria-label="ไปยังส่วน">
+          <a href="#zones">ที่นั่งแต่ละโซน</a>
+          <a href="#queue">คิวหน้าร้าน</a>
+        </nav>
       </section>
 
-      {zones.map((zone) => (
-        <ZoneSection key={zone.site.id} zone={zone} connection={connection} />
-      ))}
+      {current && <ZoneSection zone={current} zones={zones} onSelect={selectZone} connection={connection} />}
 
       <QueuePanel queue={queue} connection={connection} />
     </main>
