@@ -40,13 +40,15 @@ export default function QueuePanel({ queue, connection }) {
     }
   }
 
+  const [qw, qh] = (queue?.resolution ?? '').split('x').map(Number)
+  const ratio = qw && qh ? `${qw} / ${qh}` : '16 / 9'
   const active = switching ?? queue?.active
   const level = LEVEL[queue?.level] ?? LEVEL.short
   const error = !online ? 'ไม่สามารถเชื่อมต่อ backend ได้' : queue?.error
   const showVideo = online && !failed && !queue?.error
 
   return (
-    <section className="card">
+    <section className="card" id="queue">
       <header className="card-head">
         <h2 className="card-title">คิวหน้าร้าน — วิเคราะห์จากวิดีโอ</h2>
         {queue?.label && <span className="mono-note">{queue.label}</span>}
@@ -62,13 +64,13 @@ export default function QueuePanel({ queue, connection }) {
             className={`queue-tab${v.id === active ? ' is-active' : ''}`}
             onClick={() => select(v.id)}
           >
-            {v.id}
+            {v.tab ?? v.id}
           </button>
         ))}
       </div>
 
       <div className="camera-body queue-body">
-        <div className="video-frame" style={{ aspectRatio: '3 / 2' }}>
+        <div className="video-frame" style={{ aspectRatio: ratio }}>
           {showVideo ? (
             <img
               src={apiUrl('/queue_feed')}

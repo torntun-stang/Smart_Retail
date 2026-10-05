@@ -345,7 +345,7 @@ body {
 }
 
 .camera-body.is-landscape {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
 .video-frame {
@@ -641,4 +641,41 @@ body {
   min-width: 2px;
   background: var(--accent);
   border-radius: 2px 2px 0 0;
+}
+
+/* ---------- overview ---------- */
+.stats-overview {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.zone-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.zone-nav a {
+  font-size: 14px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.zone-nav a:hover {
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+
+[id^='zone-'],
+#queue {
+  scroll-margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .camera-body.is-landscape {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

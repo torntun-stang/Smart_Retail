@@ -1,58 +1,51 @@
-import CameraPanel from './components/CameraPanel.jsx'
-import DensityChart from './components/DensityChart.jsx'
 import LiveBadge from './components/LiveBadge.jsx'
 import QueuePanel from './components/QueuePanel.jsx'
-import SeatMap from './components/SeatMap.jsx'
 import StatCard from './components/StatCard.jsx'
-import { formatPct } from './lib/format.js'
+import ZoneSection from './components/ZoneSection.jsx'
 import { useLiveStatus } from './lib/useLiveStatus.js'
 
 export default function App() {
   const { status, connection } = useLiveStatus()
-  const site = status?.site
-  const summary = status?.summary
-  const tables = status?.tables ?? []
-  const zone = site?.zone ?? 'โซน A'
+  const zones = status?.zones ?? []
+  const queue = status?.queue
 
   return (
     <main className="page">
       <section className="card">
         <header className="card-head">
           <h1 className="card-title">
-            SmartSeat AI · {site?.name ?? 'Smart Retail'} — Zone Occupancy
+            SmartSeat AI · {status?.site?.name ?? 'Smart Retail'} — ภาพรวม
           </h1>
           <LiveBadge connection={connection} updatedAt={status?.updated_at} />
         </header>
 
-        <div className="stats">
-          <StatCard
-            label="โต๊ะว่าง"
-            value={summary ? `${summary.empty_tables} / ${summary.total_tables}` : '– / –'}
-            tone="accent"
-          />
-          <StatCard
-            label="ความหนาแน่นเฉลี่ย"
-            value={summary ? formatPct(summary.occupancy_pct) : '–'}
-            tone="accent"
-          />
+        <div className="stats stats-overview">
+          {zones.map(({ site, summary }) => (
+            <StatCard
+              key={site.id}
+              label={`โต๊ะว่าง ${site.zone}`}
+              value={`${summary.empty_tables} / ${summary.total_tables}`}
+              tone="accent"
+            />
+          ))}
+          <StatCard label="คนในคิวหน้าร้าน" value={queue ? `${queue.length} คน` : '–'} />
         </div>
 
-        <div className="panels">
-          <SeatMap zone={zone} tables={tables} mapGrid={site?.map_grid} thresholds={status?.thresholds} />
-          <DensityChart history={status?.history} />
-        </div>
+        {zones.length > 0 && (
+          <nav className="zone-nav" aria-label="ไปยังส่วน">
+            {zones.map(({ site }) => (
+              <a key={site.id} href={`#zone-${site.id}`}>{site.zone}</a>
+            ))}
+            <a href="#queue">คิวหน้าร้าน</a>
+          </nav>
+        )}
       </section>
 
-      <CameraPanel
-        zone={zone}
-        tables={tables}
-        stream={status?.stream}
-        summary={summary}
-        thresholds={status?.thresholds}
-        connection={connection}
-      />
+      {zones.map((zone) => (
+        <ZoneSection key={zone.site.id} zone={zone} connection={connection} />
+      ))}
 
-      <QueuePanel queue={status?.queue} connection={connection} />
+      <QueuePanel queue={queue} connection={connection} />
     </main>
   )
 }
