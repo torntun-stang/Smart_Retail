@@ -5,6 +5,9 @@ For each queue video, the queue zone is the area covered by the people annotated
 as "queueing" (activity label 4): the 3rd-97th percentile of their box corners,
 padded by a small margin. Only needs the standard library.
 
+Entries that are not dataset clips (e.g. the store's own `queue` camera) are kept
+as they are, ahead of the dataset clips.
+
     python tools/build_queue_zones.py --annotations ../../ActivityDataset
 """
 
@@ -71,7 +74,11 @@ def main() -> None:
         }
         for vid, label in VIDEOS.items()
     ]
-    config = {"frame_size": list(FRAME_SIZE), "queues": queues}
+    kept = []
+    if args.out.exists():
+        existing = json.loads(args.out.read_text(encoding="utf-8"))
+        kept = [q for q in existing.get("queues", []) if q["id"] not in VIDEOS]
+    config = {"frame_size": list(FRAME_SIZE), "queues": kept + queues}
     args.out.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {args.out}")
     for q in queues:

@@ -5,6 +5,23 @@
   ],
   "queues": [
     {
+      "id": "queue",
+      "label": "คิวหน้าเคาน์เตอร์ (กล้องหน้าร้าน)",
+      "file": "data/videos/queue/queue_720p.mp4",
+      "frame_size": [
+        1920,
+        1080
+      ],
+      "reference_image": "data/calibration/queue_ref.jpg",
+      "roi": [
+        600,
+        480,
+        1000,
+        780
+      ],
+      "tab": "กล้องหน้าร้าน"
+    },
+    {
       "id": "seq10",
       "label": "คิวหน้าเคาน์เตอร์ (seq10)",
       "file": "data/videos/queue/seq10.mp4",

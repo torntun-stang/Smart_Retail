@@ -1,5 +1,5 @@
 """
-CCTV processing pipeline, run in two background threads:
+CCTV processing pipeline for one camera zone, run in two background threads:
 
 - capture thread   : reads frames at native speed (video files loop in real time,
                      live streams reconnect on failure), draws the overlay and
@@ -8,12 +8,15 @@ CCTV processing pipeline, run in two background threads:
                      INFERENCE_INTERVAL_SEC, updates table occupancy and history.
 
 Intermediate frames reuse the last detection result, so playback stays smooth
-even when inference is slower than the video frame rate.
+even when inference is slower than the video frame rate. When the zone has a
+reference image, the inference thread also re-aligns the table ROIs to the
+current camera view every ALIGN_INTERVAL_SEC (see align.py).
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import os
 import threading
 import time
@@ -22,8 +25,9 @@ from typing import Optional
 import cv2
 import numpy as np
 
+from .align import load_aligner
 from .config import Settings
-from .detector import Detection, PersonDetector
+from .detector import Detection, SharedPersonDetector
 from .history import DensityHistory
 from .hvac import hvac_metrics
 from .occupancy import OCCUPIED, OccupancyTracker, TableState, person_in_roi
@@ -37,16 +41,24 @@ def _is_live_source(source: str) -> bool:
     return source.isdigit() or "://" in source
 
 
+def frame_step(native_fps: float, max_fps: float) -> int:
+    """How many source frames to advance per published frame, to cap the stream at `max_fps`."""
+    return max(1, math.ceil(native_fps / max_fps - 1e-6)) if max_fps > 0 else 1
+
+
 class OccupancyPipeline:
-    def __init__(self, settings: Settings, zone: ZoneConfig):
+    def __init__(self, settings: Settings, zone: ZoneConfig, detector: SharedPersonDetector):
         self.settings = settings
         self.zone = zone
+        self.detector = detector
+        self.source = zone.source
+        self.min_overlap = zone.min_overlap if zone.min_overlap is not None else settings.min_overlap
         self.tracker = OccupancyTracker(
             [t.id for t in zone.tables], settings.dwell_sec, settings.clear_sec, settings.dropout_sec
         )
         self.history = DensityHistory(settings.history_bucket_sec, settings.history_buckets)
-        self.source_name = settings.cctv_source if _is_live_source(settings.cctv_source) \
-            else os.path.basename(settings.cctv_source)
+        self.source_name = self.source if _is_live_source(self.source) else os.path.basename(self.source)
+        self.aligner = load_aligner(zone.reference_image)
 
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -60,6 +72,7 @@ class OccupancyPipeline:
         # inference -> capture / API
         self._detections: list[Detection] = []
         self._tables: dict[str, TableState] = {t.id: TableState() for t in zone.tables}
+        self._live_rois: Optional[dict[str, Box]] = None  # ROIs re-aligned to the current camera view
         self._updated_at: Optional[float] = None
         # capture -> API
         self._jpeg: Optional[bytes] = None
@@ -74,13 +87,14 @@ class OccupancyPipeline:
             "model": None,
             "device": None,
             "detector_ready": False,
+            "roi_tracking": "on" if self.aligner else "off",
             "error": None,
         }
 
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
-        for target, name in ((self._capture_loop, "cctv-capture"), (self._inference_loop, "cctv-inference")):
-            thread = threading.Thread(target=target, name=name, daemon=True)
+        for target, name in ((self._capture_loop, "capture"), (self._inference_loop, "inference")):
+            thread = threading.Thread(target=target, name=f"zone-{self.zone.id}-{name}", daemon=True)
             thread.start()
             self._threads.append(thread)
 
@@ -137,10 +151,18 @@ class OccupancyPipeline:
 
     # ------------------------------------------------------------------ helpers
     def _rois_for(self, width: int, height: int) -> dict[str, Box]:
+        """Fixed ROIs rescaled to the live frame size (used until/unless alignment runs)."""
         key = (width, height)
         if key not in self._roi_cache:
             self._roi_cache[key] = self.zone.scaled_rois(width, height)
         return self._roi_cache[key]
+
+    def _aligned_rois(self, width: int, height: int) -> dict[str, Box]:
+        ref_w, ref_h = self.aligner.reference_size
+        return {
+            tid: self.aligner.map_box(roi, (width, height))
+            for tid, roi in self.zone.scaled_rois(ref_w, ref_h).items()
+        }
 
     def _set_info(self, **values) -> None:
         with self._lock:
@@ -148,23 +170,23 @@ class OccupancyPipeline:
 
     # ------------------------------------------------------------------ capture thread
     def _open_capture(self) -> Optional[cv2.VideoCapture]:
-        source = self.settings.cctv_source
+        source = self.source
         if not _is_live_source(source) and not os.path.exists(source):
             self._set_info(error=f"CCTV source not found: {source}")
-            log.error("CCTV source not found: %s (set CCTV_SOURCE in backend/.env)", source)
+            log.error("Zone %s: CCTV source not found: %s (check \"source\" in its zone config)", self.zone.id, source)
             return None
         cap = cv2.VideoCapture(int(source) if source.isdigit() else source)
         if not cap.isOpened():
             self._set_info(error=f"Cannot open CCTV source: {self.source_name}")
-            log.error("Cannot open CCTV source: %s", source)
+            log.error("Zone %s: cannot open CCTV source: %s", self.zone.id, source)
             cap.release()
             return None
         self._set_info(error=None)
-        log.info("Streaming from %s", source)
+        log.info("Zone %s streaming from %s", self.zone.id, source)
         return cap
 
     def _capture_loop(self) -> None:
-        live = _is_live_source(self.settings.cctv_source)
+        live = _is_live_source(self.source)
         while not self._stop.is_set():
             cap = self._open_capture()
             if cap is None:
@@ -193,22 +215,27 @@ class OccupancyPipeline:
 
         Frames are read sequentially and never seeked: seeking in long-GOP files
         (e.g. HEVC .MOV) re-decodes from the previous keyframe and can take seconds.
+        High frame-rate files (e.g. 60 fps phone clips) publish every Nth frame so the
+        stream stays at STREAM_MAX_FPS; skipped frames are only grabbed, not converted.
         When decoding is slower than real time the video simply plays slower.
         """
         native_fps = cap.get(cv2.CAP_PROP_FPS)
-        if not 0 < native_fps <= 120:
+        if not 0 < native_fps <= 240:
             native_fps = 30.0
-        frame_duration = 1.0 / native_fps
+        step = frame_step(native_fps, self.settings.stream_max_fps)
+        frame_duration = step / native_fps
         self._set_info(native_fps=round(native_fps, 2))
 
         next_due = time.time()
         frames_since_rewind = 0
         while not self._stop.is_set():
             ok, frame = cap.read()
+            for _ in range(step - 1):
+                ok = ok and cap.grab()
             if not ok or frame is None:
                 if frames_since_rewind == 0:
                     self._set_info(error=f"Cannot read frames from {self.source_name}")
-                    log.error("Cannot read frames from %s", self.settings.cctv_source)
+                    log.error("Zone %s: cannot read frames from %s", self.zone.id, self.source)
                     self._stop.wait(3.0)
                     return
                 cap.set(cv2.CAP_PROP_POS_FRAMES, 0)  # rewind to the first keyframe (cheap)
@@ -233,12 +260,13 @@ class OccupancyPipeline:
             detections = self._detections
             tables = self._tables
             fps = self._fps
+            rois = self._live_rois
 
         occupied = sum(1 for t in tables.values() if t.status == OCCUPIED)
         annotated = annotate_frame(
-            frame, self.zone, self._rois_for(w, h), tables, detections,
+            frame, self.zone, rois or self._rois_for(w, h), tables, detections,
             max_height=self.settings.stream_max_height,
-            source_name=self.source_name,
+            source_name=f"ZONE {self.zone.id} | {self.source_name}",
             fps=fps,
             hvac_reduction_pct=hvac_metrics(occupied, len(self.zone.tables))["power_reduction_pct"],
             dwell_sec=self.settings.dwell_sec,
@@ -265,12 +293,14 @@ class OccupancyPipeline:
 
     # ------------------------------------------------------------------ inference thread
     def _inference_loop(self) -> None:
-        detector = PersonDetector(self.settings)
-        self._set_info(model=detector.name, device=str(detector.device), detector_ready=True)
+        loaded = self.detector.load()
+        self._set_info(model=loaded.name, device=str(loaded.device), detector_ready=True)
 
         interval = self.settings.inference_interval_sec
         total = len(self.zone.tables)
         last_seq = -1
+        last_align = 0.0
+        rois: Optional[dict[str, Box]] = None
         while not self._stop.is_set():
             started = time.time()
             with self._lock:
@@ -279,17 +309,28 @@ class OccupancyPipeline:
                 self._stop.wait(0.02)
                 continue
             last_seq = seq
+            h, w = frame.shape[:2]
+
+            if self.aligner and (rois is None or started - last_align >= self.settings.align_interval_sec):
+                try:
+                    self.aligner.update(frame)
+                except Exception:  # noqa: BLE001 - keep the previous ROIs on a bad frame
+                    log.exception("Zone %s: ROI alignment failed", self.zone.id)
+                rois = self._aligned_rois(w, h)
+                last_align = started
+                self._set_info(roi_tracking="on" if self.aligner.last_ok else "holding")
+            elif not self.aligner:
+                rois = self._rois_for(w, h)
 
             try:
-                detections = detector.detect(frame)
+                detections = self.detector.detect(frame)
             except Exception:  # noqa: BLE001 - keep the pipeline alive on a bad frame
-                log.exception("Person detection failed")
+                log.exception("Zone %s: person detection failed", self.zone.id)
                 detections = []
 
-            h, w = frame.shape[:2]
             present = {
-                tid: any(person_in_roi(d.bbox, roi, self.settings.min_overlap) for d in detections)
-                for tid, roi in self._rois_for(w, h).items()
+                tid: any(person_in_roi(d.bbox, roi, self.min_overlap) for d in detections)
+                for tid, roi in rois.items()
             }
             tables = self.tracker.update(present, frame_time)
             occupied = sum(1 for t in tables.values() if t.status == OCCUPIED)
@@ -298,6 +339,7 @@ class OccupancyPipeline:
             with self._lock:
                 self._detections = detections
                 self._tables = tables
+                self._live_rois = rois if self.aligner else None
                 self._updated_at = time.time()
 
             self._stop.wait(max(0.0, interval - (time.time() - started)))

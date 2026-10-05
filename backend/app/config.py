@@ -17,17 +17,19 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BACKEND_DIR / ".env")
 
 
-def _env_path(name: str, default: str) -> Path:
-    path = Path(os.getenv(name) or default).expanduser()
+def resolve_path(value: str) -> Path:
+    """Relative paths are resolved against backend/."""
+    path = Path(value).expanduser()
     return path if path.is_absolute() else BACKEND_DIR / path
 
 
-def _env_source(name: str, default: str) -> str:
-    """A CCTV source may be a file path, a stream URL (rtsp://, http://) or a webcam index."""
-    value = (os.getenv(name) or "").strip()
-    if value.isdigit() or "://" in value:
-        return value
-    return str(_env_path(name, default))
+def _env_path(name: str, default: str) -> Path:
+    return resolve_path(os.getenv(name) or default)
+
+
+def _env_paths(name: str, default: str) -> list[Path]:
+    """Comma-separated list of paths."""
+    return [resolve_path(item.strip()) for item in (os.getenv(name) or default).split(",") if item.strip()]
 
 
 def _env_float(name: str, default: float) -> float:
@@ -43,9 +45,8 @@ class Settings:
     host: str
     port: int
 
-    # Inputs
-    cctv_source: str
-    table_config: Path
+    # Inputs: one JSON per camera zone (camera source + tables), and the queue clips
+    zone_configs: list[Path]
     queue_config: Path
 
     # Queue estimate
@@ -68,17 +69,20 @@ class Settings:
     history_bucket_sec: int
     history_buckets: int
 
+    # Camera movement compensation (zones / queue clips with a reference_image)
+    align_interval_sec: float
+
     # MJPEG stream
     stream_max_height: int
     stream_jpeg_quality: int
+    stream_max_fps: float
 
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
             host=os.getenv("BACKEND_HOST", "0.0.0.0"),
             port=_env_int("BACKEND_PORT", 8000),
-            cctv_source=_env_source("CCTV_SOURCE", "data/videos/Mock_cctv1.MOV"),
-            table_config=_env_path("TABLE_CONFIG", "config/table_rois.json"),
+            zone_configs=_env_paths("ZONE_CONFIGS", "config/zones/zone_a.json,config/zones/zone_b.json"),
             queue_config=_env_path("QUEUE_CONFIG", "config/queue_zones.json"),
             queue_service_sec=_env_float("QUEUE_SERVICE_SEC", 30.0),
             yolo_model=_env_path("YOLO_MODEL", "models/yolov8s.pt"),
@@ -92,8 +96,10 @@ class Settings:
             min_overlap=_env_float("MIN_OVERLAP", 0.20),
             history_bucket_sec=_env_int("HISTORY_BUCKET_SEC", 60),
             history_buckets=_env_int("HISTORY_BUCKETS", 12),
+            align_interval_sec=_env_float("ALIGN_INTERVAL_SEC", 1.0),
             stream_max_height=_env_int("STREAM_MAX_HEIGHT", 800),
             stream_jpeg_quality=_env_int("STREAM_JPEG_QUALITY", 75),
+            stream_max_fps=_env_float("STREAM_MAX_FPS", 30.0),
         )
 
 

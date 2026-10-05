@@ -1,13 +1,15 @@
 """
 ROI calibration helper.
 
-Grabs a reference frame from the CCTV source, draws the table ROIs from
-config/table_rois.json on it, and optionally lets you redraw them with the mouse.
+Draws the table ROIs of one zone config (config/zones/*.json) on its reference
+frame, and optionally lets you redraw them with the mouse. The reference frame is
+the zone's `reference_image` when set (ROIs follow camera movement relative to
+it), otherwise a frame grabbed from the zone's `source`.
 
 Usage (from backend/, with the venv active):
-  python tools/calibrate_rois.py            # export data/calibration/calibration_preview.jpg
-  python tools/calibrate_rois.py --gui      # redraw ROIs: 1-9 select table, drag = box, s = save, q = quit
-  python tools/calibrate_rois.py --at 12.5  # take the reference frame at 12.5 s
+  python tools/calibrate_rois.py --zone config/zones/zone_a.json         # export data/calibration/calibration_preview.jpg
+  python tools/calibrate_rois.py --zone config/zones/zone_a.json --gui   # redraw: 1-9 select table, drag = box, s = save, q = quit
+  python tools/calibrate_rois.py --zone config/zones/zone_b.json --at 12.5  # grab the frame at 12.5 s (no reference_image)
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ import numpy as np
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.config import settings  # noqa: E402
+from app.config import resolve_path, settings  # noqa: E402
 from app.zones import load_zone_config  # noqa: E402
 
 OUT_DIR = BACKEND_DIR / "data" / "calibration"
@@ -120,26 +122,32 @@ def run_gui(frame: np.ndarray, names: list[str], rois: list[list[int]]) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Calibrate table ROIs for the CCTV source")
-    parser.add_argument("--source", default=settings.cctv_source, help="video file / stream URL (default: CCTV_SOURCE)")
-    parser.add_argument("--config", type=Path, default=settings.table_config, help="table config JSON")
-    parser.add_argument("--at", type=float, default=0.5, help="reference frame time in seconds")
+    parser = argparse.ArgumentParser(description="Calibrate table ROIs for one camera zone")
+    parser.add_argument("--zone", type=resolve_path, default=settings.zone_configs[0],
+                        help="zone config JSON (default: first entry of ZONE_CONFIGS)")
+    parser.add_argument("--at", type=float, default=0.5, help="frame time in seconds when the zone has no reference_image")
     parser.add_argument("--gui", action="store_true", help="redraw ROIs in an OpenCV window")
     args = parser.parse_args()
 
+    zone = load_zone_config(args.zone)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    frame = grab_frame(args.source, args.at)
+    if zone.reference_image:
+        frame = cv2.imread(str(zone.reference_image))
+        if frame is None:
+            raise SystemExit(f"Cannot read reference image: {zone.reference_image}")
+        print(f"Using reference image {zone.reference_image}")
+    else:
+        frame = grab_frame(zone.source, args.at)
+        cv2.imwrite(str(FRAME_OUT), frame)
+        print(f"Reference frame -> {FRAME_OUT}")
     h, w = frame.shape[:2]
-    cv2.imwrite(str(FRAME_OUT), frame)
-    print(f"Reference frame {w}x{h} -> {FRAME_OUT}")
 
-    zone = load_zone_config(args.config)
     names = [t.name for t in zone.tables]
     scaled = zone.scaled_rois(w, h)
     rois = [list(scaled[t.id]) for t in zone.tables]
 
     if args.gui and run_gui(frame, names, rois):
-        save_config(args.config, rois, (w, h))
+        save_config(args.zone, rois, (w, h))
 
     cv2.imwrite(str(PREVIEW_OUT), draw_rois(frame, names, rois))
     print(f"Preview -> {PREVIEW_OUT}")
